@@ -105,6 +105,16 @@ test "cli: cmd_calcsize" {
     Err(Data(_)) => ()
     _ => abort("native order must be a data error")
   }
+  // 字节序前缀必须在第 0 个字符：前缀前的空白是数据错误
+  match cmd_calcsize(argv3("calcsize", "format", " <2H")) {
+    Err(Data(m)) => assert_true(m.contains("bad char"))
+    _ => abort("leading whitespace before the prefix must be a data error")
+  }
+  // 纯空白格式串合法：大小 0
+  match cmd_calcsize(argv3("calcsize", "format", "   ")) {
+    Ok(s) => assert_eq(s, "0")
+    Err(_) => abort("whitespace-only format should be size 0")
+  }
   match cmd_calcsize(parse_args(["struct", "calcsize"])) {
     Err(Usage(_)) => ()
     _ => abort("missing --format must be a usage error")

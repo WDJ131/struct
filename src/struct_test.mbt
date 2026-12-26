@@ -61,13 +61,38 @@ test "Struct object: size / format / endianness / value_count" {
 
 ///|
 test "formats must name an explicit byte order (no native mode)" {
+  // 显式 native 前缀 → UnsupportedOrder
   assert_eq(calcsize_err("@2H"), Some(UnsupportedOrder('@')))
   assert_eq(calcsize_err("=2H"), Some(UnsupportedOrder('=')))
-  assert_eq(calcsize_err("2H"), Some(UnsupportedOrder('2')))
-  assert_eq(calcsize_err("I"), Some(UnsupportedOrder('I')))
-  assert_eq(pack_err("H", [Value::Int(1)]), Some(UnsupportedOrder('H')))
-  // 显式前缀前面的空白可以忽略
-  assert_eq(calcsize(" <2H"), 4)
+  // 没有前缀：第 0 个字符是格式字符 / 数字 → BadChar(0, 那个字符)
+  assert_eq(calcsize_err("2H"), Some(BadChar(0, '2')))
+  assert_eq(calcsize_err("I"), Some(BadChar(0, 'I')))
+  assert_eq(pack_err("H", [Value::Int(1)]), Some(BadChar(0, 'H')))
+}
+
+///|
+test "byte-order prefix must be the first character (CPython-compatible)" {
+  // CPython 只认 fmt[0] 为字节序前缀：前缀前有空白不是「可忽略的空白」，
+  // 而是 struct.error: bad char in struct format。这里定位到下标 0 的空白字符。
+  assert_eq(calcsize_err(" <2H"), Some(BadChar(0, ' ')))
+  assert_eq(calcsize_err(" <"), Some(BadChar(0, ' ')))
+  assert_eq(calcsize_err(" 2H"), Some(BadChar(0, ' ')))
+  assert_eq(calcsize_err("\t<2H"), Some(BadChar(0, '\t')))
+  assert_eq(calcsize_err("\n<2H"), Some(BadChar(0, '\n')))
+  assert_eq(
+    pack_err(" <2H", [Value::Int(1), Value::Int(2)]),
+    Some(BadChar(0, ' ')),
+  )
+  assert_eq(unpack_err(" <2H", golden_bytes("01000200")), Some(BadChar(0, ' ')))
+  // 纯空白仍然是合法的空格式：大小 0、无项（与 CPython 的 calcsize("   ") == 0 一致）
+  assert_eq(calcsize("   "), 0)
+  assert_eq(Struct::new("   ").size(), 0)
+  assert_eq(Struct::new("   ").fields().length(), 0)
+  // 前缀在 fmt[0] 就照常工作；前缀之后的空白仍然可以忽略
+  assert_eq(calcsize("<2H"), 4)
+  assert_eq(calcsize("< 2H"), 4)
+  assert_eq(Struct::new("<2H").is_big_endian(), false)
+  assert_eq(Struct::new("> 2H").is_big_endian(), true)
 }
 
 ///|
@@ -366,6 +391,7 @@ test "iter_unpack: records, multiple-of-size check, empty cases" {
 test "error_message: every variant renders a non-empty sentence" {
   let errs : Array[StructError] = [
     BadChar(1, 'Z'),
+    BadChar(0, ' '),
     UnsupportedOrder('@'),
     CountWithoutFormat(1),
     CountTooLarge(1),
@@ -383,6 +409,8 @@ test "error_message: every variant renders a non-empty sentence" {
     assert_true(error_message(e).length() > 0)
   }
   assert_true(error_message(UnsupportedOrder('@')).contains("native"))
+  assert_true(error_message(BadChar(0, ' ')).contains("bad char"))
+  assert_true(error_message(BadChar(0, ' ')).contains("offset 0"))
 }
 
 ///|

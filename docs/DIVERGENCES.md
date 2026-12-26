@@ -9,12 +9,21 @@
 CPython：`@`（缺省，含无前缀）是 native 字节序 + native 尺寸 + native 对齐；
 `=` 是 native 字节序 + 标准尺寸 + 无对齐。三者都依赖宿主平台。
 
-本库：**只接受显式字节序** `<`（小端）、`>`、`!`（等价于 `>`）。
+本库：**只接受显式字节序** `<`（小端）、`>`、`!`（等价于 `>`），且字节序前缀
+必须正好是格式串的**第 0 个字符**（与 CPython 相同，前缀前的空白不跳过）。
 
 | 输入 | CPython | 本库 |
 |---|---|---|
-| `@2H` / `2H` / `=2H` | 正常 | `UnsupportedOrder('@' / '2' / '=')` |
+| `@2H` / `=2H` | 正常（显式 native 前缀） | `UnsupportedOrder('@' / '=')` |
+| `2H` / `I` | 正常（缺省 `@`，无前缀） | `BadChar(0, '2' / 'I')` |
+| ` <2H` | `struct.error: bad char in struct format` | `BadChar(0, ' ')`（一致：都报错） |
+| ` 2H` | 4（缺省 `@`，跳过前导空白） | `BadChar(0, ' ')`（前缀必须在第 0 位） |
 | `n` `N` `P` | `@` 模式下是平台宽度 | `BadChar`（与 CPython 的 `<` 模式一致） |
+
+`@`、`=` 是 CPython 明确识别的 native 前缀，本库用 `UnsupportedOrder` 拒绝；
+其它非前缀首字符（包括前缀前的空白，以及无前缀的格式字符 / 数字）统一报
+`BadChar(0, 那个字符)` —— 位置 0 是本库定义的，对应 CPython 的
+`bad char in struct format` 语义（CPython 只认 `fmt[0]` 为字节序前缀）。
 
 理由：MoonBit 要跨 wasm / wasm-gc / js 三个后端给同一份字节，而 native
 字节序 / 对齐没有跨后端定义。错误信息里直接写着该怎么办（改成 `<` 或 `>`）。
@@ -79,10 +88,14 @@ CPython 返回一个迭代器；本库一次性返回 `Array[Array[Value]]`。
   本库 `Int64.to_double()` 转（可能失精），不报错。
 - `e`/`f` 对 `Int` 实参同样先转 `Double` 再舍入（CPython 先转 double 再舍入，一致）。
 
-## 9. 空格式串与只有前缀
+## 9. 空格式串、纯空白与只有前缀
 
 - `calcsize('') == 0`、`unpack('', b'') == ()`：两边一致。
+- `calcsize('   ') == 0`：两边一致（纯空白也是空格式，无字节序要求）。
 - `calcsize('<') == 0`：两边一致（只有前缀、没有格式字符）。
+- 前缀必须在第 0 位：`calcsize(' <2H')` 两边都报错（CPython
+  `struct.error: bad char in struct format`；本库 `BadChar(0, ' ')`）；
+  `calcsize(' <')` 同理。
 - `unpack('', b'\x00')`：两边都报长度不符（本库 `BufferSizeMismatch(0, 1)`）。
 
 ## 10. `Struct::format`
