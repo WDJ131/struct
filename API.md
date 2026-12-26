@@ -15,7 +15,15 @@ pub(all) enum Value {
   Float(Double)   // e f d
   Bytes(Bytes)    // c s p
 }
+
+pub impl Show for Value                     // Int(5) / UInt(7) / Bool(true) / Float(1.5) / Bytes(616263)
+pub fn Value::to_string(Self) -> String     // Show::to_string 提升为方法（pub extend）
 ```
+
+`Value` 实现了 `Show`：`v.to_string()`、字符串插值 `"\{v}"` 与 `inspect(v)`
+输出与 CLI `unpack` 每行一致的文本 —— `Int(5)`、`UInt(7)`、`Bool(true)`、
+`Float(1.5)`、`Bytes(616263)`（`Bytes` 用小写十六进制，空 `Bytes` 为 `Bytes()`）。
+负数照常带符号（`Int(-5)`），`UInt` 输出十进制完整 `UInt64` 值。
 
 `pack` 的实参放宽（与 Python 的鸭子类型对齐）：
 
