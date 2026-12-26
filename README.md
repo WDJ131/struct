@@ -155,9 +155,11 @@ src/
   value.mbt    Value 枚举与格式字符分类
   error.mbt    StructError（13 个变体）与 error_message
   struct_golden_test.mbt   281 行 CPython 黄金向量（生成物）
+  struct_fuzz_test.mbt     确定性随机差分 fuzz 向量（生成物）
   struct_test.mbt          17 个手写测试（错误、边界、往返性质、不变量）
 cmd/struct/    CLI：calcsize / pack / unpack
 scripts/gen_golden.py     黄金向量生成器（CPython struct）
+scripts/fuzz_vs_python.py 确定性随机差分 fuzz 生成器（CPython struct）
 docs/DIVERGENCES.md       与 Python 的差异清单
 API.md / INVARIANTS.md / PLAN.md
 ```
