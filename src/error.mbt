@@ -1,15 +1,15 @@
 ///|
 /// struct 的显式错误类型（对应 Python 的 `struct.error` / `OverflowError`）。
 ///
-/// 设计原则：**不猜**。格式串里不认识的字符、没有前缀的 native 模式、
+/// 设计原则：**不猜**。格式串里不认识的字符、不支持的 native 前缀（`@` / `=`）、
 /// 越界的整数值、装不下的浮点数、长度不对的缓冲区，各自有独立的变体，
 /// 而不是退回到一个「差不多」的字节串。
 #derive(Eq, Debug)
 pub(all) suberror StructError {
-  /// 不认识的格式字符（格式串下标, 字符）。
+  /// 不认识的格式字符，或第 0 个字符不是合法的字节序前缀（格式串下标, 字符）。
   BadChar(Int32, Char)
   /// 不支持的字节序模式：本实现只接受显式的 `<`（小端）、`>`、`!`（大端）。
-  /// Python 的 native 模式（`@`、`=` 或无前缀）依赖宿主平台，无法在
+  /// Python 的显式 native 前缀 `@`、`=` 依赖宿主平台，无法在
   /// wasm / wasm-gc / js 三个后端给出相同结果 → 报错，载荷是那个前缀字符。
   UnsupportedOrder(Char)
   /// 重复计数后面没有跟格式字符（计数起点的下标）。
@@ -44,7 +44,7 @@ pub fn error_message(err : StructError) -> String {
   match err {
     BadChar(pos, ch) => "bad char '\{ch}' in struct format at offset \{pos}"
     UnsupportedOrder(ch) =>
-      "format strings must start with '<' (little-endian), '>' or '!' (big-endian); '@', '=' and a missing prefix are native-order modes that depend on the host platform and are not supported (found '\{ch}')"
+      "format strings must start with '<' (little-endian), '>' or '!' (big-endian); '@' and '=' are native-order modes that depend on the host platform and are not supported (found '\{ch}')"
     CountWithoutFormat(pos) =>
       "repeat count given at offset \{pos} without a format specifier"
     CountTooLarge(pos) =>

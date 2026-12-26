@@ -4,15 +4,20 @@
 /// 支持的语法（Python 3 文档的「标准尺寸、显式字节序」子集）：
 ///
 /// ```
-/// <fmt> ::= ws* order item*
-/// order ::= '<' | '>' | '!'          （'<' 小端；'>' '!' 大端；必须显式给出）
+/// <fmt> ::= order item*
+///         | ws+
+/// order ::= '<' | '>' | '!'          （'<' 小端；'>' '!' 大端；必须是 fmt 的第 0 个字符）
 /// item  ::= ws* count? code
 /// count ::= [0-9]+                    （十进制；缺省 1）
 /// code  ::= x c b B ? h H i I l L q Q e f d s p
 /// ```
 ///
+/// 字节序前缀只认 `fmt[0]`（与 CPython 一致）：前缀前有空白是错误，不跳过。
 /// 与 Python 的差异（`docs/DIVERGENCES.md` 有完整列表）：
-/// - `@`、`=` 与无前缀（native 字节序 / 对齐）**不支持** → `UnsupportedOrder`；
+/// - `@`、`=`（显式 native 字节序 / 对齐）**不支持** → `UnsupportedOrder(那个字符)`；
+/// - 其它非前缀首字符 —— 包括前缀前的空白（`" <2H"`）以及无前缀的格式字符 /
+///   数字（`"I"`、`"2H"`）—— → `BadChar(0, 那个字符)`（对应 CPython 的
+///   "bad char in struct format"；位置 0 是本库定义的）；
 /// - `n`、`N`、`P` 只在 native 模式存在，在标准模式下与 Python 一样是坏字符；
 /// - 空格式串（或只有空白）合法：大小 0，无字节序要求。
 ///
@@ -65,19 +70,20 @@ fn compile_format(fmt : String) -> (Bool, Array[Item], Int32) raise StructError 
     pos = pos + 1
   }
   if pos >= n {
-    // 空格式串（或只有空白）：大小 0，无字节序要求
+    // 空格式串（或只有空白）：大小 0，无字节序要求（与 CPython 一致）
     return (false, [], 0)
   }
-  let first = cs[pos]
-  let mut big = false
-  if first == '<' {
-    pos = pos + 1
-  } else if first == '>' || first == '!' {
-    big = true
-    pos = pos + 1
-  } else {
+  // 字节序前缀必须正好是第 0 个字符，前面不能有空白（与 CPython 一致：
+  // struct.calcsize(" <2H") 报 "bad char in struct format" → BadChar(0, ' ')）。
+  let first = cs[0]
+  if first == '@' || first == '=' {
     raise UnsupportedOrder(first)
   }
+  if first != '<' && first != '>' && first != '!' {
+    raise BadChar(0, first)
+  }
+  let big = first != '<'
+  pos = 1
   let items : Array[Item] = []
   let mut total = 0L
   let mut go = true
