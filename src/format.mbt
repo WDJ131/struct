@@ -34,6 +34,8 @@ priv struct Item {
   count : Int32
   /// 在记录内的字节偏移
   offset : Int32
+  /// 这一项占的总字节数（= count × 单元宽度；`s` / `p` / `x` 为 count）
+  size : Int32
 }
 
 ///|
@@ -139,7 +141,7 @@ fn compile_format(fmt : String) -> (Bool, Array[Item], Int32) raise StructError 
       }
       let size = size64.to_int()
       let offset = total.to_int() - size
-      items.push({ code, count, offset, })
+      items.push({ code, count, offset, size, })
     }
   }
   (big, items, total.to_int())
@@ -205,11 +207,14 @@ pub fn calcsize(fmt : String) -> Int32 raise StructError {
 
 ///|
 /// `Struct::fields` 的返回元素：一个格式项（`x` 也在内）的
-/// (格式字符, 计数, 在记录里的字节偏移)。
+/// (格式字符, 计数, 在记录里的字节偏移, 该项占的总字节数)。
 pub(all) struct FieldInfo {
   code : Char
   count : Int32
   offset : Int32
+  /// 该项占的总字节数 = count × 单元宽度（`s` / `p` / `x` 的计数就是字节数，
+  /// 所以 size == count）。
+  size : Int32
 }
 
 ///|
@@ -217,7 +222,12 @@ pub(all) struct FieldInfo {
 pub fn Struct::fields(self : Struct) -> Array[FieldInfo] {
   let out : Array[FieldInfo] = []
   for _, it in self.items {
-    out.push({ code: it.code, count: it.count, offset: it.offset, })
+    out.push({
+      code: it.code,
+      count: it.count,
+      offset: it.offset,
+      size: it.size,
+    })
   }
   out
 }

@@ -12,7 +12,7 @@ src/
   float.mbt     binary16 / binary32 / binary64 位级编解码
   value.mbt     Value 枚举与格式字符分类
   error.mbt     StructError（13 个变体）与 error_message
-cmd/struct/     CLI：calcsize / pack / unpack
+cmd/struct/     CLI：calcsize / pack / unpack（--offset）/ layout / iter
 scripts/gen_golden.py   黄金向量生成器（CPython struct）
 ```
 
@@ -121,7 +121,8 @@ count  ::= [0-9]+
 - 黄金向量（CPython 3.11）：`calcsize` 98 行、坏字符 3 行、`pack` 41 行、
   `unpack` 41 行、浮点打包 32 行、浮点解包 66 行 = 281 行，全部通过。
 - `scripts/gen_golden.py` 可重跑（`> src/struct_golden_test.mbt && moon fmt`），生成的行数与期望值不变。
-- CLI：`calcsize` / `pack` / `unpack` 冒烟通过；退出码 0/1/2 各有用例。
+- CLI：`calcsize` / `pack` / `unpack`（含 `--offset`）/ `layout` / `iter` 冒烟通过；
+  退出码 0/1/2 各有用例。
 
 ## 8. 与 Python 的差异
 

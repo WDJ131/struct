@@ -59,7 +59,7 @@ pub fn Struct::unpack_from(self : Struct, data : Bytes, offset? : Int = 0) -> Ar
 pub fn Struct::iter_unpack(self : Struct, data : Bytes) -> Array[Array[Value]] raise StructError
 ```
 
-`Struct::new` 把格式串一次编译成项表（`Item{code, count, offset}`），之后每次
+`Struct::new` 把格式串一次编译成项表（`Item{code, count, offset, size}`），之后每次
 `pack` / `unpack` 只按表走。字段全私有：**只有编译成功的 `Struct` 存在**。
 
 ### `FieldInfo`
@@ -69,8 +69,14 @@ pub(all) struct FieldInfo {
   code : Char     // 格式字符（x 也在内）
   count : Int     // 重复次数（s / p 是长度，x 是填充字节数）
   offset : Int    // 在记录里的字节偏移
+  size : Int      // 该项占的总字节数 = count × 单元宽度
 }
 ```
+
+`size` 是**整项**占的字节数（不是单元宽度）：`b B c ?` / `h H e` /
+`i I l L f` / `q Q d` 的 `size = count × 1 / 2 / 4 / 8`；`s` / `p` / `x`
+的计数本身就是字节数，所以 `size == count`。相邻两项满足
+`offset[i+1] == offset[i] + size[i]`，所有 `size` 之和等于 `Struct::size()`。
 
 ## 模块级函数（对应 Python 的模块级 API）
 
@@ -189,11 +195,42 @@ match calcsize("@2H") {
 ```text
 struct calcsize --format <fmt>
 struct pack     --format <fmt> [--values <v1,v2,...>]
-struct unpack   --format <fmt> --hex <hexbytes>
+struct unpack   --format <fmt> --hex <hexbytes> [--offset <n>]
+struct layout   --format <fmt>
+struct iter     --format <fmt> --hex <hexbytes>
 struct help | --help | -h
 ```
 
-退出码：`0` 成功；`1` 数据错误（格式串 / 值 / hex 不合法）；`2` 用法错误
-（未知子命令、未知选项、重复选项、多余位置参数、缺必需选项）。
+退出码：`0` 成功；`1` 数据错误（格式串 / 值 / hex 不合法，或偏移越界）；
+`2` 用法错误（未知子命令、未知选项、重复选项、多余位置参数、缺必需选项、
+`--offset` 不是整数）。
 
 `unpack` 每个值一行：`Int(-1)`、`UInt(255)`、`Bool(true)`、`Float(1.5)`、`Bytes(616263)`。
+
+- `unpack --offset <n>`（十进制或 `0x` 十六进制，可带符号）：给了就调用
+  `Struct::unpack_from(data, offset=n)`，允许缓冲区尾部有多余字节；不给时
+  与 `Struct::unpack` 一致，要求长度恰好等于 `Struct::size()`。
+  `--offset` 非整数 → 用法错误（2）；为负或超出缓冲区 → 数据错误（1）。
+- `layout` 打印 `Struct::fields()`：表头 `offset  size  code  count`，每个
+  格式项一行（`x` 也在内），最后一行 `total: <size> bytes`。列左对齐、列宽
+  取内容最大值、列间两个空格。空项表只有表头与 `total: 0 bytes`。
+
+  ```text
+  offset  size  code  count
+  0       4     I     1
+  4       2     H     1
+  6       2     H     1
+  total: 8 bytes
+  ```
+
+- `iter` 调用 `Struct::iter_unpack`：每条记录一行，行首 `#<序号>:`（从 0 开始），
+  各值之间一个空格，值用与 `unpack` 相同的 `describe_value()` 渲染；`x` 不产生
+  值，没有值的记录只打印 `#<序号>:`。
+
+  ```text
+  #0: UInt(1) UInt(2) UInt(3)
+  #1: UInt(4) UInt(5) UInt(6)
+  ```
+
+  hex 不合法、格式串不合法、缓冲区长度不是 `size` 的整数倍（`size == 0` 时
+  非空缓冲区也一样）→ 数据错误（1）。

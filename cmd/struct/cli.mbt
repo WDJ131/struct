@@ -304,16 +304,19 @@ pub fn cmd_pack(args : Args) -> Result[String, CliError] {
 }
 
 ///|
-/// `unpack` 子命令：每个值一行（`Int(..)` / `UInt(..)` / `Bool(..)` /
-/// `Float(..)` / `Bytes(<hex>)`）。
-pub fn cmd_unpack(args : Args) -> Result[String, CliError] {
+/// 读取 `--format` 与 `--hex` 并编译格式串。
+/// 缺选项 → `Usage`；hex 不合法或格式串不合法 → `Data`。
+fn parse_format_and_hex(
+  args : Args,
+  cmd : String,
+) -> Result[(@lib.Struct, Bytes), CliError] {
   let fmt = match args.str("format") {
     Some(f) => f
-    None => return Err(Usage("unpack needs --format <fmt>"))
+    None => return Err(Usage("\{cmd} needs --format <fmt>"))
   }
   let raw = match args.str("hex") {
     Some(h) => h
-    None => return Err(Usage("unpack needs --hex <hexbytes>"))
+    None => return Err(Usage("\{cmd} needs --hex <hexbytes>"))
   }
   let data = match bytes_of_hex(raw) {
     Some(b) => b
@@ -323,15 +326,157 @@ pub fn cmd_unpack(args : Args) -> Result[String, CliError] {
   let s = @lib.Struct::new(fmt) catch {
     e => return Err(Data(@lib.error_message(e)))
   }
-  let vals = s.unpack(data) catch {
-    e => return Err(Data(@lib.error_message(e)))
-  }
+  Ok((s, data))
+}
+
+///|
+/// `Array[Value]` 渲染成每个值一行（`unpack` 的输出）。
+fn render_values(vals : Array[@lib.Value]) -> String {
   let sb = StringBuilder()
   for i, v in vals {
     if i > 0 {
       sb.write_char('\n')
     }
     sb.write_string(describe_value(v))
+  }
+  sb.to_string()
+}
+
+///|
+/// `unpack` 子命令：每个值一行（`Int(..)` / `UInt(..)` / `Bool(..)` /
+/// `Float(..)` / `Bytes(<hex>)`）。
+///
+/// 给了 `--offset <n>` 就用 `Struct::unpack_from(data, offset=n)`（允许
+/// 缓冲区尾部有多余字节）；不给时与 `Struct::unpack` 一致，要求长度恰好
+/// 等于 `Struct::size()`。
+pub fn cmd_unpack(args : Args) -> Result[String, CliError] {
+  let (s, data) = match parse_format_and_hex(args, "unpack") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  match args.map.get("offset") {
+    None => {
+      let vals = s.unpack(data) catch {
+        e => return Err(Data(@lib.error_message(e)))
+      }
+      Ok(render_values(vals))
+    }
+    Some(raw) => {
+      // 注意不用 Args::str：`--offset` 不带值会得到空串，那应该报「非整数」，
+      // 而不是悄悄当成没给（默认 0）。
+      let off = match parse_int64_tok(raw) {
+        Some(v) => v
+        None => return Err(Usage("--offset must be an integer, got '\{raw}'"))
+      }
+      if off < -2147483648L || off > 2147483647L {
+        return Err(
+          Data(
+            "--offset \{raw} is out of range: an offset must fit in a 32-bit signed integer",
+          ),
+        )
+      }
+      let vals = s.unpack_from(data, offset=off.to_int()) catch {
+        e => return Err(Data(@lib.error_message(e)))
+      }
+      Ok(render_values(vals))
+    }
+  }
+}
+
+///|
+/// 把 `s` 用空格右补到 `width` 列宽（调用方保证 `s.length() <= width`）。
+fn pad_right(s : String, width : Int32) -> String {
+  let sb = StringBuilder()
+  sb.write_string(s)
+  let mut i = s.length()
+  while i < width {
+    sb.write_char(' ')
+    i = i + 1
+  }
+  sb.to_string()
+}
+
+///|
+/// `layout` 子命令：打印字段布局表。
+///
+/// 表头 `offset  size  code  count`，每个格式项一行（`x` 也在内），
+/// 最后一行 `total: <size> bytes`。各列左对齐，列宽取表头与全部单元格的
+/// 最大值，列间两个空格。
+pub fn cmd_layout(args : Args) -> Result[String, CliError] {
+  let fmt = match args.str("format") {
+    Some(f) => f
+    None => return Err(Usage("layout needs --format <fmt>"))
+  }
+  let s = @lib.Struct::new(fmt) catch {
+    e => return Err(Data(@lib.error_message(e)))
+  }
+  let rows : Array[(String, String, String, String)] = []
+  let mut w_offset = "offset".length()
+  let mut w_size = "size".length()
+  let mut w_code = "code".length()
+  for _, f in s.fields() {
+    let off = f.offset.to_string()
+    let sz = f.size.to_string()
+    let cd : String = "\{f.code}"
+    let cnt = f.count.to_string()
+    if off.length() > w_offset {
+      w_offset = off.length()
+    }
+    if sz.length() > w_size {
+      w_size = sz.length()
+    }
+    if cd.length() > w_code {
+      w_code = cd.length()
+    }
+    rows.push((off, sz, cd, cnt))
+  }
+  let sb = StringBuilder()
+  sb.write_string(pad_right("offset", w_offset))
+  sb.write_string("  ")
+  sb.write_string(pad_right("size", w_size))
+  sb.write_string("  ")
+  sb.write_string(pad_right("code", w_code))
+  sb.write_string("  ")
+  sb.write_string("count")
+  for _, row in rows {
+    let (off, sz, cd, cnt) = row
+    sb.write_char('\n')
+    sb.write_string(pad_right(off, w_offset))
+    sb.write_string("  ")
+    sb.write_string(pad_right(sz, w_size))
+    sb.write_string("  ")
+    sb.write_string(pad_right(cd, w_code))
+    sb.write_string("  ")
+    sb.write_string(cnt)
+  }
+  sb.write_char('\n')
+  sb.write_string("total: \{s.size()} bytes")
+  Ok(sb.to_string())
+}
+
+///|
+/// `iter` 子命令：调用 `Struct::iter_unpack` 逐条解包，每条记录一行。
+///
+/// 行格式 `#<序号>: <值> <值> ...`：序号从 0 开始，值之间一个空格，
+/// 值用 `describe_value()` 渲染。`x` 不产生值；没有值的记录只打印 `#<序号>:`。
+pub fn cmd_iter(args : Args) -> Result[String, CliError] {
+  let (s, data) = match parse_format_and_hex(args, "iter") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let records = s.iter_unpack(data) catch {
+    e => return Err(Data(@lib.error_message(e)))
+  }
+  let sb = StringBuilder()
+  for i, rec in records {
+    if i > 0 {
+      sb.write_char('\n')
+    }
+    sb.write_string("#\{i}:")
+    for _, v in rec {
+      sb.write_char(' ')
+      sb.write_string(describe_value(v))
+    }
   }
   Ok(sb.to_string())
 }
