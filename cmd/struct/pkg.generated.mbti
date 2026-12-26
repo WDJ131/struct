@@ -14,6 +14,10 @@ pub fn bytes_of_hex(String) -> Bytes?
 
 pub fn cmd_calcsize(Args) -> Result[String, CliError]
 
+pub fn cmd_iter(Args) -> Result[String, CliError]
+
+pub fn cmd_layout(Args) -> Result[String, CliError]
+
 pub fn cmd_pack(Args) -> Result[String, CliError]
 
 pub fn cmd_unpack(Args) -> Result[String, CliError]

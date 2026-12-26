@@ -1,8 +1,9 @@
 ///|
-/// `struct` CLI —— 把库的 calcsize / pack / unpack 包成命令行。
+/// `struct` CLI —— 把库的 calcsize / pack / unpack / unpack_from / iter_unpack /
+/// fields 包成命令行。
 ///
-/// 用法见 `usage()`。退出码：0 成功 / 1 数据错误（格式串、值或 hex 不合法）/
-/// 2 用法错误。
+/// 用法见 `usage()`。退出码：0 成功 / 1 数据错误（格式串、值、hex 或偏移
+/// 不合法）/ 2 用法错误。
 ///
 /// 参数约定沿用工作区其它项目的风格：每个子命令只接受命名参数
 /// （`--key value` 或 `--key=value`），未知参数、重复参数、多余的位置参数
@@ -20,7 +21,11 @@ fn usage() -> String {
   sb.write_string("\n")
   sb.write_string("  struct calcsize --format <fmt>\n")
   sb.write_string("  struct pack     --format <fmt> [--values <v1,v2,...>]\n")
-  sb.write_string("  struct unpack   --format <fmt> --hex <hexbytes>\n")
+  sb.write_string(
+    "  struct unpack   --format <fmt> --hex <hexbytes> [--offset <n>]\n",
+  )
+  sb.write_string("  struct layout   --format <fmt>\n")
+  sb.write_string("  struct iter     --format <fmt> --hex <hexbytes>\n")
   sb.write_string("  struct help | --help | -h\n")
   sb.write_string("\n")
   sb.write_string(
@@ -43,9 +48,22 @@ fn usage() -> String {
   sb.write_string(
     "  unpack prints one value per line: Int(..), UInt(..), Bool(..), Float(..), Bytes(<hex>).\n",
   )
+  sb.write_string(
+    "  With --offset <n> (decimal or 0x hex, may be negative), unpack starts at byte n\n",
+  )
+  sb.write_string(
+    "  of the buffer (Struct::unpack_from) and allows trailing bytes; without it the\n",
+  )
+  sb.write_string("  buffer must be exactly the format size.\n")
+  sb.write_string(
+    "  layout prints one row per format item: offset, size, code, count, then 'total: N bytes'.\n",
+  )
+  sb.write_string(
+    "  iter splits the buffer into records and prints one line per record: '#0: value value ...'.\n",
+  )
   sb.write_string("\n")
   sb.write_string(
-    "  exit 0 = ok, 1 = data error (bad format / value / hex), 2 = usage error\n",
+    "  exit 0 = ok, 1 = data error (bad format / value / hex / offset out of range), 2 = usage error\n",
   )
   sb.to_string()
 }
@@ -129,7 +147,9 @@ pub fn accepted_keys(cmd : String) -> Array[String] {
   match cmd {
     "calcsize" => ["format"]
     "pack" => ["format", "values"]
-    "unpack" => ["format", "hex"]
+    "unpack" => ["format", "hex", "offset"]
+    "layout" => ["format"]
+    "iter" => ["format", "hex"]
     _ => []
   }
 }
@@ -225,6 +245,8 @@ fn main {
     "calcsize" => cmd_calcsize(args)
     "pack" => cmd_pack(args)
     "unpack" => cmd_unpack(args)
+    "layout" => cmd_layout(args)
+    "iter" => cmd_iter(args)
     "help" => Ok(usage())
     _ => {
       usage_error("unknown command '\{raw_cmd}'")

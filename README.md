@@ -85,7 +85,7 @@ s.format()                     // "<IHH"
 let bytes = s.pack([Value::UInt(1UL), Value::UInt(2UL), Value::UInt(3UL)])
 // b"\x01\x00\x00\x00\x02\x00\x03\x00"
 s.unpack(bytes)                // [UInt(1), UInt(2), UInt(3)]
-s.fields()                     // [{code: 'I', count: 1, offset: 0}, {code: 'H', ...}, ...]
+s.fields()                     // [{code: 'I', count: 1, offset: 0, size: 4}, {code: 'H', ...}, ...]
 
 // 一次性函数（对应 Python 的模块级 API）
 calcsize(">2e3f1d")            // 2*2 + 3*4 + 8 = 24
@@ -111,6 +111,26 @@ $ moon run cmd/struct -- unpack --format "<IHH" --hex "0100000002000300"
 UInt(1)
 UInt(2)
 UInt(3)
+$ moon run cmd/struct -- unpack --format "<IHH" --hex "ffff0100000002000300" --offset 2
+UInt(1)
+UInt(2)
+UInt(3)
+$ moon run cmd/struct -- layout --format "<IHH"
+offset  size  code  count
+0       4     I     1
+4       2     H     1
+6       2     H     1
+total: 8 bytes
+$ moon run cmd/struct -- layout --format "<3x2H4s2p"
+offset  size  code  count
+0       3     x     3
+3       4     H     2
+7       4     s     4
+11      2     p     2
+total: 13 bytes
+$ moon run cmd/struct -- iter --format "<IHH" --hex "01000000020003000400000005000600"
+#0: UInt(1) UInt(2) UInt(3)
+#1: UInt(4) UInt(5) UInt(6)
 $ moon run cmd/struct -- pack --format "<2sI" --values "ab,66"
 616242000000
 $ moon run cmd/struct -- pack --format "@IHH" --values "1,2,3"     # 拒绝 native 模式
@@ -120,6 +140,20 @@ $ echo $?   # 1 = 数据错误；2 = 用法错误
 
 `--values` 的 token 按**格式字符**解释：整数是十进制或 `0x` 十六进制，`?` 是
 `true/false/1/0`，浮点接受 `inf`/`-inf`/`nan`，`c s p` 取 token 的 UTF-8 字节。
+
+`layout` 打印 `Struct::fields()`：表头 `offset  size  code  count`，每项一行
+（`x` 也在内，`size` 是该项占的总字节数，`s` / `p` / `x` 的 `size` 等于
+`count`），最后一行 `total: <size> bytes`；列左对齐、列间两个空格。
+
+`iter` 对应 `Struct::iter_unpack`：每条记录一行，行首 `#<序号>:`（从 0 开始），
+各值之间一个空格（复用 `unpack` 的值渲染）；`x` 不产生值，没有值的记录只打印
+`#<序号>:`。hex 不合法、格式不合法或长度不是 `size` 的整数倍都是数据错误
+（退出码 1）。
+
+`unpack --offset <n>` 对应 `Struct::unpack_from`，从第 `n` 字节开始解包并允许
+尾部有多余字节；不给 `--offset` 时与 `Struct::unpack` 一样要求长度恰好等于
+`Struct::size()`。`--offset` 接受十进制或 `0x` 十六进制的有符号整数：非整数
+是用法错误（退出码 2），为负或越出缓冲区是数据错误（退出码 1）。
 
 ## 与 Python 的差异
 
@@ -156,7 +190,7 @@ src/
   error.mbt    StructError（13 个变体）与 error_message
   struct_golden_test.mbt   281 行 CPython 黄金向量（生成物）
   struct_test.mbt          17 个手写测试（错误、边界、往返性质、不变量）
-cmd/struct/    CLI：calcsize / pack / unpack
+cmd/struct/    CLI：calcsize / pack / unpack（--offset）/ layout / iter
 scripts/gen_golden.py     黄金向量生成器（CPython struct）
 docs/DIVERGENCES.md       与 Python 的差异清单
 API.md / INVARIANTS.md / PLAN.md
