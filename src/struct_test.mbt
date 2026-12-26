@@ -233,6 +233,38 @@ test "c / s / p: truncation, zero padding, length byte" {
 }
 
 ///|
+test "c / s / p: p content is capped by count-1, not by 255" {
+  // 回归（fuzz 的 <300p 用例发现）：CPython 的 'p' 只有**长度字节**封顶 255，
+  // 内容照写 min(len, count - 1) 字节；count - 1 > 255 且 len > 255 时两者不同。
+  let p300 = pack("<300p", [Value::Bytes(Bytes::make(300, b'A'))])
+  assert_eq(p300.length(), 300)
+  assert_eq(p300[0], b'\xff')
+  let mut i = 1
+  while i < 300 {
+    assert_eq(p300[i], b'A')
+    i = i + 1
+  }
+  // 读回：长度字节封顶 255 → unpack 只取前 255 字节（与 CPython 一致）
+  let back = unpack("<300p", p300)
+  assert_eq(back.length(), 1)
+  assert_eq(back[0], Value::Bytes(Bytes::make(255, b'A')))
+  // count = 260, len = 259：长度字节 255，内容 259 字节，不补零
+  let p260 = pack(">260p", [Value::Bytes(Bytes::make(259, b'B'))])
+  assert_eq(p260.length(), 260)
+  assert_eq(p260[0], b'\xff')
+  let mut j = 1
+  while j < 260 {
+    assert_eq(p260[j], b'B')
+    j = j + 1
+  }
+  // count = 257, len = 256：内容 256 字节（仍不封顶 255），长度字节 255
+  let p257 = pack("<257p", [Value::Bytes(Bytes::make(256, b'C'))])
+  assert_eq(p257.length(), 257)
+  assert_eq(p257[0], b'\xff')
+  assert_eq(p257[256], b'C')
+}
+
+///|
 test "floats: inf / -inf / nan / -0.0 bytes" {
   let inf = golden_dbl(0x7FF0000000000000UL)
   let ninf = golden_dbl(0xFFF0000000000000UL)
@@ -246,6 +278,15 @@ test "floats: inf / -inf / nan / -0.0 bytes" {
   assert_eq(golden_hex(pack("<f", [Value::Float(nan)])), "0000c07f")
   assert_eq(golden_hex(pack("<f", [Value::Float(nzero)])), "00000080")
   assert_eq(golden_hex(pack("<d", [Value::Float(nzero)])), "0000000000000080")
+  // payload 非零的 NaN：本库把 e / f 一律归一到静默 NaN（payload 清零，符号保留），
+  // d 逐位直通。CPython 的 f32 会保留高 23 位 payload（"a291c07f"），见 DIVERGENCES §6。
+  let nan_payload = golden_dbl(0x7FF8123456789ABCUL)
+  assert_eq(golden_hex(pack("<e", [Value::Float(nan_payload)])), "007e")
+  assert_eq(golden_hex(pack("<f", [Value::Float(nan_payload)])), "0000c07f")
+  assert_eq(
+    golden_hex(pack("<d", [Value::Float(nan_payload)])),
+    "bc9a78563412f87f",
+  )
   // 解包：inf 精确，NaN 仍是 NaN
   match unpack("<e", golden_bytes("007c"))[0] {
     Float(d) => assert_eq(golden_dbl_bits(d), 0x7FF0000000000000UL)

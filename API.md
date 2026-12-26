@@ -27,7 +27,7 @@ pub(all) enum Value {
 | `e f d` | `Float`、`Int`、`UInt`、`Bool` | 转成 `Double` 再舍入 |
 | `c` | `Bytes`（长度必须恰好 1） | 否则 `BadBytesLength` |
 | `s` | `Bytes`（任意长度） | 不够补零，超了截断（同 Python） |
-| `p` | `Bytes`（任意长度） | 首字节写长度 `min(len, 255, count-1)`，其余补零 |
+| `p` | `Bytes`（任意长度） | 首字节写长度 `min(len, 255, count-1)`；内容写 `min(len, count-1)` 字节，其余补零 |
 
 `unpack` 的产物固定是上表第一列：有符号 → `Int`，无符号 → `UInt`，`?` → `Bool`，
 `e f d` → `Float`，`c s p` → `Bytes`。`x` 不产生值。
@@ -124,7 +124,7 @@ ws     ::= ' ' | '\t' | '\n' | '\r' | '\v' | '\f'
 | `f` | 4 | 重复个数 | binary32，roundTiesToEven | `Float`（精确加宽） |
 | `d` | 8 | 重复个数 | binary64（位模式直通） | `Float` |
 | `s` | count | **字节长度**（不是重复数） | `Bytes`，截断/补零到 count | 1 个 count 字节 `Bytes` |
-| `p` | count | **总字节长度**（含长度字节） | `Bytes`，长度字节 `min(len, count-1)` | 1 个 `min(长度字节, count-1)` 字节 `Bytes` |
+| `p` | count | **总字节长度**（含长度字节） | `Bytes`；长度字节 `min(len, 255, count-1)`，内容 `min(len, count-1)` 字节 | 1 个 `min(长度字节, count-1)` 字节 `Bytes` |
 
 不在这张表里的字符 → `BadChar(pos, ch)`（`n` `N` `P` 也在内：它们只在 Python
 的 native 模式存在）。第 0 个位置不是 `<` `>` `!` 时同样报 `BadChar(0, ch)`
