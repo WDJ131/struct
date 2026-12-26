@@ -126,14 +126,14 @@ field of '<'`（12 字段混合格式，逐单元比较 + `!` 等价 + 两方向
 ### I-9 三个后端逐字节一致
 
 **陈述**：库的任何结果不依赖宿主字节序、地址、时钟；wasm / wasm-gc / js 上
-32 个测试全绿，黄金向量的期望字节是同一份。
+52 个测试全绿，黄金向量的期望字节是同一份。
 
 **为什么需要**：MoonBit 的「一次编写、多后端」。若某个实现偷偷用了
 `reinterpret` 宿主内存或依赖大小端，js 上会先红。
 
 **证明**：没有 FFI、没有 `unsafe`；浮点位模式一律在 `UInt64`/`UInt32` 上手工
 拼装；`Double::reinterpret_as_uint64` 是语言定义的位重解释（与字节序无关）。
-**锁**：`moon test --release --target wasm/wasm-gc/js` 各 32/32。
+**锁**：`moon test --release --target wasm/wasm-gc/js` 各 52/52。
 
 ---
 

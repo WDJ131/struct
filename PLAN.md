@@ -117,10 +117,12 @@ count  ::= [0-9]+
 ## 7. 验收
 
 - `moon check` 0 error / 0 warning（库 + CLI）。
-- `moon test --release --target {wasm, wasm-gc, js}`：**32/32**。
+- `moon test --release --target {wasm, wasm-gc, js}`：**52/52**。
 - 黄金向量（CPython 3.11）：`calcsize` 98 行、坏字符 3 行、`pack` 41 行、
   `unpack` 41 行、浮点打包 32 行、浮点解包 66 行 = 281 行，全部通过。
 - `scripts/gen_golden.py` 可重跑（`> src/struct_golden_test.mbt && moon fmt`），生成的行数与期望值不变。
+- 随机差分（`scripts/fuzz_vs_python.py`，固定种子 20261227）：`src/struct_fuzz_test.mbt`
+  4 个测试、348 条用例；脚本可重跑（`> src/struct_fuzz_test.mbt && moon fmt`），输出确定。
 - CLI：`calcsize` / `pack` / `unpack`（含 `--offset`）/ `layout` / `iter` 冒烟通过；
   退出码 0/1/2 各有用例。
 

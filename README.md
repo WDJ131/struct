@@ -66,11 +66,15 @@ Rust 的 `byteorder`。MoonBit 生态里已经有几类相邻的库，但**没�
 | 浮点舍入（`e`/`f`/`d`） | 32 | `struct.pack` 的十六进制（含平局取偶、次正规、溢出前一刻） |
 | 浮点解包（`e`/`f`/`d`） | 66 | `struct.unpack` 再取 IEEE-754 位模式 |
 
-**32 个测试**（黄金 6 + 手写 17 + CLI 9）；`wasm` / `wasm-gc` / `js` 三个后端全部通过。
+另有 `src/struct_fuzz_test.mbt`（`scripts/fuzz_vs_python.py`，固定种子 20261227）：
+4 个测试、348 条确定性随机差分用例（随机格式 × 随机值，pack 字节与 unpack 值都与
+CPython 3.11 对拍；浮点按位比较）。
+
+**52 个测试**（黄金 6 + 随机差分 4 + 手写 19 + fields 3 + value 3 + recipes 4 + CLI 13）；`wasm` / `wasm-gc` / `js` 三个后端全部通过。
 
 ```text
 $ moon test
-Total tests: 32, passed: 32, failed: 0
+Total tests: 52, passed: 52, failed: 0
 ```
 
 ## 快速开始
@@ -209,15 +213,15 @@ src/
   pack.mbt     pack / pack_into
   unpack.mbt   unpack / unpack_from / iter_unpack
   float.mbt    binary16 / binary32 / binary64 位级编解码
-  value.mbt    Value 枚举与格式字符分类
+  value.mbt    Value 枚举、格式字符分类与 Show
   error.mbt    StructError（13 个变体）与 error_message
   struct_golden_test.mbt   281 行 CPython 黄金向量（生成物）
-  struct_fuzz_test.mbt     确定性随机差分 fuzz 向量（生成物）
-  struct_test.mbt          17 个手写测试（错误、边界、往返性质、不变量）
-cmd/struct/    CLI：calcsize / pack / unpack（--offset）/ layout / iter
-
-cmd/struct/    CLI：calcsize / pack / unpack
-examples/ipv4/            可运行示例：解 IPv4 首部（配方 1）scripts/gen_golden.py     黄金向量生成器（CPython struct）
+  struct_fuzz_test.mbt     348 条确定性随机差分向量（生成物）
+  struct_test.mbt          19 个手写测试（错误、边界、往返性质、不变量）
+  fields_test.mbt / value_test.mbt / recipes_test.mbt   3 / 3 / 4 个测试
+cmd/struct/               CLI：calcsize / pack / unpack（--offset）/ layout / iter
+examples/ipv4/            可运行示例：解 IPv4 首部（配方 1）
+scripts/gen_golden.py     黄金向量生成器（CPython struct）
 scripts/fuzz_vs_python.py 确定性随机差分 fuzz 生成器（CPython struct）
 docs/DIVERGENCES.md       与 Python 的差异清单
 docs/RECIPES.md           IPv4 / PNG / WAV 三条实战配方
