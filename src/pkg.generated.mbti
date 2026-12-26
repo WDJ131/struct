@@ -1,0 +1,74 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "WDJ131/struct/src"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn calcsize(String) -> Int32 raise StructError
+
+pub fn error_message(StructError) -> String
+
+pub fn iter_unpack(String, Bytes) -> Array[Array[Value]] raise StructError
+
+pub fn pack(String, Array[Value]) -> Bytes raise StructError
+
+pub fn pack_into(String, Array[Byte], Int32, Array[Value]) -> Unit raise StructError
+
+pub fn unpack(String, Bytes) -> Array[Value] raise StructError
+
+pub fn unpack_from(String, Bytes, offset? : Int32) -> Array[Value] raise StructError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror StructError {
+  BadChar(Int32, Char)
+  UnsupportedOrder(Char)
+  CountWithoutFormat(Int32)
+  CountTooLarge(Int32)
+  SizeOverflow(Int32)
+  ExpectedItems(Int32, Int32)
+  WrongType(Char, Int32)
+  ValueOutOfRange(Char, Int32)
+  FloatOverflow(Char)
+  BadBytesLength(Int32)
+  BufferSizeMismatch(Int32, Int32)
+  OffsetOutOfRange(Int32, Int32, Int32)
+  NotMultiple(Int32, Int32)
+}
+
+// Types and methods
+pub(all) struct FieldInfo {
+  code : Char
+  count : Int32
+  offset : Int32
+}
+
+pub struct Struct {
+  // private fields
+}
+pub fn Struct::fields(Self) -> Array[FieldInfo]
+pub fn Struct::format(Self) -> String
+pub fn Struct::is_big_endian(Self) -> Bool
+pub fn Struct::iter_unpack(Self, Bytes) -> Array[Array[Value]] raise StructError
+pub fn Struct::new(String) -> Self raise StructError
+pub fn Struct::pack(Self, Array[Value]) -> Bytes raise StructError
+pub fn Struct::pack_into(Self, Array[Byte], Int32, Array[Value]) -> Unit raise StructError
+pub fn Struct::size(Self) -> Int32
+pub fn Struct::unpack(Self, Bytes) -> Array[Value] raise StructError
+pub fn Struct::unpack_from(Self, Bytes, offset? : Int32) -> Array[Value] raise StructError
+pub fn Struct::value_count(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Value {
+  Int(Int64)
+  UInt(UInt64)
+  Bool(Bool)
+  Float(Double)
+  Bytes(Bytes)
+}
+
+// Type aliases
+
+// Traits

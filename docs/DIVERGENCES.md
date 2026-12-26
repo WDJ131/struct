@@ -1,0 +1,90 @@
+# DIVERGENCES — struct 与 CPython `struct` 的差异
+
+对拍基准是 **CPython 3.11** 的 `struct`（Windows x64）。
+下面每一条都是**故意**的；没列在这里的行为都应该与 CPython 一致（有黄金向量
+或手写测试锁定）。
+
+## 1. native 模式整体不支持（最大的一条）
+
+CPython：`@`（缺省，含无前缀）是 native 字节序 + native 尺寸 + native 对齐；
+`=` 是 native 字节序 + 标准尺寸 + 无对齐。三者都依赖宿主平台。
+
+本库：**只接受显式字节序** `<`（小端）、`>`、`!`（等价于 `>`）。
+
+| 输入 | CPython | 本库 |
+|---|---|---|
+| `@2H` / `2H` / `=2H` | 正常 | `UnsupportedOrder('@' / '2' / '=')` |
+| `n` `N` `P` | `@` 模式下是平台宽度 | `BadChar`（与 CPython 的 `<` 模式一致） |
+
+理由：MoonBit 要跨 wasm / wasm-gc / js 三个后端给同一份字节，而 native
+字节序 / 对齐没有跨后端定义。错误信息里直接写着该怎么办（改成 `<` 或 `>`）。
+
+对齐填充（`@` 模式里 `x` 之外的隐式 pad）同理，不存在于本库。
+
+## 2. 无符号整数用 `Value::UInt(UInt64)`
+
+CPython 里 `Q` 的解包结果能到 `2^64-1`；MoonBit 的 `Int64` 只有 `2^63-1`。
+本库：无符号格式（`B H I L Q`）的 unpack 产物是 `Value::UInt(UInt64)`，
+有符号（`b h i l q`）是 `Value::Int(Int64)`。pack 时两种都收。
+
+## 3. 错误是结构化变体，带位置 / 下标
+
+CPython 的 `struct.error` 只有一句话（如 `bad char in struct format`），
+`OverflowError` 是另一个异常类型。本库全部并进 `StructError`：
+
+- `BadChar(位置, 字符)`、`CountWithoutFormat(计数起点)`、`CountTooLarge(下标)`、
+  `SizeOverflow(格式字符下标)` —— 位置是本库定义的（CPython 不给）。
+- `ExpectedItems(期望, 实际)`、`WrongType(格式字符, 下标)`、
+  `ValueOutOfRange(格式字符, 下标)`、`BadBytesLength(实际长度)`、
+  `BufferSizeMismatch(需要, 实际)`、`OffsetOutOfRange(偏移, 需要, 缓冲长度)`、
+  `NotMultiple(size, 实际长度)`。
+- `FloatOverflow('e' | 'f')` 对应 CPython 的 `OverflowError`。
+
+## 4. 计数与大尺寸有上限
+
+CPython 的计数是任意精度整数：`struct.calcsize('<99999999999s') == 99999999999`。
+本库用 32 位 `Int`：计数 > `2147483647` → `CountTooLarge`；单项大小或总大小
+> `2147483647` → `SizeOverflow`。实际能分配的内存远小于此，上限只是把
+「溢出回绕」变成显式错误。
+
+## 5. `0p`
+
+| | CPython 3.11 | 本库 |
+|---|---|---|
+| `pack('<0p', b'ab')` | `b''` | `b''`（一致） |
+| `unpack('<0p', b'')` | **`SystemError: Negative size passed to PyBytes_FromStringAndSize`**（实现 bug） | `[Value::Bytes(b"")]` |
+
+## 6. NaN 的 payload 位
+
+- pack 一个 NaN：CPython 写静默 NaN（f16 `0x7E00`、f32 `0x7FC00000`，符号保留）；
+  本库相同。
+- unpack 一个 **payload 非零**的 NaN（如 f16 `0x7E01` / f32 `0x7FC00001`）：
+  两边都得到 NaN，但 Double 的尾数位布局由各自实现决定（CPython 规范化，
+  本库把 payload 左移到 Double 的尾数域）。黄金表因此跳过 NaN 输入，
+  手写测试只断言「结果是 NaN」（`d != d`）。
+
+## 7. `iter_unpack` 返回 `Array` 而不是迭代器
+
+CPython 返回一个迭代器；本库一次性返回 `Array[Array[Value]]`。
+空格式串（size = 0）：CPython 的 `iter_unpack('', b'')` 行为未定义（迭代器
+取数据时除零）；本库规定空缓冲合法（返回空数组），非空缓冲
+`NotMultiple(0, len)`。
+
+## 8. pack 实参的类型放宽与收紧
+
+- CPython 接受任何实现 `__index__` 的对象、任何 truthy 对象；本库只认
+  `Value` 的五个变体，放宽规则见 `API.md`。
+- `?` 收到 `Bytes`：CPython 按真值表写 1/0（`b''` → 0）；本库报 `WrongType('?', idx)`。
+- 浮点格式收 `Int`：CPython 在整数过大时抛 `struct.error: int too large to convert`；
+  本库 `Int64.to_double()` 转（可能失精），不报错。
+- `e`/`f` 对 `Int` 实参同样先转 `Double` 再舍入（CPython 先转 double 再舍入，一致）。
+
+## 9. 空格式串与只有前缀
+
+- `calcsize('') == 0`、`unpack('', b'') == ()`：两边一致。
+- `calcsize('<') == 0`：两边一致（只有前缀、没有格式字符）。
+- `unpack('', b'\x00')`：两边都报长度不符（本库 `BufferSizeMismatch(0, 1)`）。
+
+## 10. `Struct::format`
+
+原样返回传入的格式串（CPython 的 `Struct.format` 也是原样，不做归一化）。

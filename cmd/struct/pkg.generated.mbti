@@ -1,0 +1,56 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "WDJ131/struct/cmd/struct"
+
+import {
+  "WDJ131/struct/src",
+}
+
+// Values
+pub fn accepted_keys(String) -> Array[String]
+
+pub fn build_values(@src.Struct, Array[String]) -> Result[Array[@src.Value], CliError]
+
+pub fn bytes_of_hex(String) -> Bytes?
+
+pub fn cmd_calcsize(Args) -> Result[String, CliError]
+
+pub fn cmd_pack(Args) -> Result[String, CliError]
+
+pub fn cmd_unpack(Args) -> Result[String, CliError]
+
+pub fn describe_value(@src.Value) -> String
+
+pub fn duplicate_arg_error(Args) -> String
+
+pub fn hex_of(Bytes) -> String
+
+pub fn normalize_command(String) -> String
+
+pub fn parse_args(Array[String]) -> Args
+
+pub fn parse_float_tok(String) -> Double?
+
+pub fn parse_int64_tok(String) -> Int64?
+
+pub fn parse_uint64_tok(String) -> UInt64?
+
+pub fn unknown_arg_error(Args, String) -> String
+
+// Errors
+
+// Types and methods
+pub struct Args {
+  map : Map[String, String]
+  positional : Array[String]
+  order : Array[String]
+}
+pub fn Args::str(Self, String) -> String?
+
+pub enum CliError {
+  Usage(String)
+  Data(String)
+}
+
+// Type aliases
+
+// Traits
