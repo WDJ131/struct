@@ -56,12 +56,28 @@ CPython 的计数是任意精度整数：`struct.calcsize('<99999999999s') == 99
 
 ## 6. NaN 的 payload 位
 
-- pack 一个 NaN：CPython 写静默 NaN（f16 `0x7E00`、f32 `0x7FC00000`，符号保留）；
-  本库相同。
+- pack 一个 NaN：
+  - `e`（f16）：CPython 写规范静默 NaN（`0x7E00`，符号保留）；本库相同。
+  - `d`（f64）：两边都逐位直通（payload 原样保留）。
+  - `f`（f32）：CPython 3.11 在 IEEE 宿主上走 C 的 `double -> float` 转换，
+    保留 Double 尾数的高 23 位作为 payload（`sign | 0x7FC00000 | (mant >> 29)`）；
+    本库一律归一成规范静默 NaN（`sign | 0x7FC00000`，payload 清零）。两边只在
+    「原 NaN 的高 23 位除 quiet bit 外还带 payload」时字节不同（规范 qNaN、或
+    payload 只在低 29 位时两边字节相同）。
+    本库选择归一，是为了 wasm / wasm-gc / js 三后端不依赖宿主浮点硬件给出同一份
+    字节。`scripts/fuzz_vs_python.py` 的 pack 用例因此只生成 payload 在低 29 位的
+    f32 NaN（见 `src/struct_fuzz_test.mbt` 文件头注释）。
 - unpack 一个 **payload 非零**的 NaN（如 f16 `0x7E01` / f32 `0x7FC00001`）：
-  两边都得到 NaN，但 Double 的尾数位布局由各自实现决定（CPython 规范化，
-  本库把 payload 左移到 Double 的尾数域）。黄金表因此跳过 NaN 输入，
-  手写测试只断言「结果是 NaN」（`d != d`）。
+  两边都得到 NaN，但 Double 的尾数位布局由各自实现决定：
+  - f16：CPython 返回规范静默 NaN（`sign | 0x7FF8000000000000`，payload 丢弃）；
+    本库把 payload 左移到 Double 的尾数域
+    （`sign | 0x7FF8000000000000 | (mant << 42)`）——非规范 payload 时位模式不同。
+  - f32：CPython 在 IEEE 宿主上把 float 加宽成 double，payload 左移 29 位
+    （`sign | 0x7FF8000000000000 | (mant << 29)`，在当前 3.11 基准上恰好与本库
+    相同；非 IEEE 宿主上 CPython 对特殊值直接报错），不能当作可移植契约。
+  - f64：位模式直通。
+  黄金表因此跳过 NaN 输入，手写测试只断言「结果是 NaN」（`d != d`）；
+  `src/struct_fuzz_test.mbt` 的 unpack 表用规范静默 NaN 作哨兵，也只断言结果是 NaN。
 
 ## 7. `iter_unpack` 返回 `Array` 而不是迭代器
 
