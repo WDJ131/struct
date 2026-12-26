@@ -43,6 +43,7 @@ pub(all) struct FieldInfo {
   code : Char
   count : Int32
   offset : Int32
+  size : Int32
 }
 
 pub struct Struct {
