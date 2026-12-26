@@ -90,12 +90,20 @@ pub fn error_message(err : StructError) -> String
 ## 格式串语法
 
 ```
-<fmt>  ::= ws* order item*                （空串或纯空白合法：大小 0）
-order  ::= '<' | '>' | '!'                （必须显式给出；'<' 小端，'>' '!' 大端）
+<fmt>  ::= order item*                    （或空串 / 纯空白：大小 0）
+order  ::= '<' | '>' | '!'                （必须是 fmt 的第 0 个字符；'<' 小端，'>' '!' 大端）
 item   ::= ws* count? code
 count  ::= [0-9]+                         （十进制，缺省 1；不能与 code 之间夹空白）
 ws     ::= ' ' | '\t' | '\n' | '\r' | '\v' | '\f'
 ```
+
+字节序前缀只认 `fmt[0]`（与 CPython 一致）：前缀前不能有空白。
+
+- `@`、`=` → `UnsupportedOrder(那个字符)`（native 模式不支持）；
+- 其它非前缀首字符 —— 前缀前的空白（`" <2H"`、`" <"`、`" 2H"`）以及无前缀的
+  格式字符 / 数字（`"I"`、`"2H"`）—— → `BadChar(0, 那个字符)`，对应 CPython 的
+  `bad char in struct format`（位置 0 是本库定义的）；
+- 空串或纯空白合法：大小 0、无项（`calcsize("   ") == 0`）。
 
 | code | 字节数（标准模式） | 计数含义 | 打包实参 | 解包结果 |
 |---|---|---|---|---|
@@ -119,15 +127,16 @@ ws     ::= ' ' | '\t' | '\n' | '\r' | '\v' | '\f'
 | `p` | count | **总字节长度**（含长度字节） | `Bytes`，长度字节 `min(len, count-1)` | 1 个 `min(长度字节, count-1)` 字节 `Bytes` |
 
 不在这张表里的字符 → `BadChar(pos, ch)`（`n` `N` `P` 也在内：它们只在 Python
-的 native 模式存在）。
+的 native 模式存在）。第 0 个位置不是 `<` `>` `!` 时同样报 `BadChar(0, ch)`
+（`@` `=` 除外，见上）。
 
 ## 错误
 
 ```moonbit
 #derive(Eq, Debug)
 pub(all) suberror StructError {
-  BadChar(Int, Char)               // 不认识的格式字符（下标, 字符）
-  UnsupportedOrder(Char)           // 需要 native 模式的前缀 / 无前缀（那个字符）
+  BadChar(Int, Char)               // 不认识的格式字符，或第 0 位不是合法前缀（下标, 字符）
+  UnsupportedOrder(Char)           // 显式 native 模式前缀 '@' / '='（那个字符）
   CountWithoutFormat(Int)          // 有计数没格式字符（计数起点下标）
   CountTooLarge(Int)               // 计数超出 Int32（下标）
   SizeOverflow(Int)                // 单项或总和超出 Int32（格式字符下标）

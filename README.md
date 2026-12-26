@@ -41,8 +41,8 @@ Rust 的 `byteorder`。MoonBit 生态里已经有几类相邻的库，但**没�
 |---|---|
 | 格式串：`x c b B ? h H i I l L q Q e f d s p` | ✅ 与 CPython `struct` 的 `<` `>` `!` 模式同一张尺寸表 |
 | 重复计数 / 空白 / `0` 计数 / `0x` 填充 | ✅ 与 CPython 对拍 |
-| 显式字节序 `<` `>` `!` | ✅ 三后端结果逐字节一致 |
-| native 模式 `@` `=` 与无前缀 | ❌ **故意拒绝**（`UnsupportedOrder`）—— 依赖宿主平台，见「与 Python 的差异」 |
+| 显式字节序 `<` `>` `!` | ✅ 三后端结果逐字节一致；前缀必须是第 0 个字符（`" <2H"` 报错，同 CPython） |
+| native 模式 `@` `=` 与无前缀 | ❌ **故意拒绝**（`@` `=` → `UnsupportedOrder`；其它非前缀首字符 → `BadChar(0, ch)`）—— 依赖宿主平台，见「与 Python 的差异」 |
 | `n` `N` `P` | ❌ 只在 Python 的 native 模式存在 → 标准模式下与 Python 一样是坏字符 |
 | `calcsize` / `pack` / `unpack` | ✅ |
 | `pack_into` / `unpack_from` / `iter_unpack` | ✅ |
@@ -115,6 +115,8 @@ $ moon run cmd/struct -- pack --format "<2sI" --values "ab,66"
 616242000000
 $ moon run cmd/struct -- pack --format "@IHH" --values "1,2,3"     # 拒绝 native 模式
 error: format strings must start with '<' (little-endian), '>' or '!' (big-endian); ...
+$ moon run cmd/struct -- calcsize --format " <2H"                  # 前缀必须在第 0 个字符
+error: bad char ' ' in struct format at offset 0
 $ echo $?   # 1 = 数据错误；2 = 用法错误
 ```
 
@@ -127,8 +129,9 @@ $ echo $?   # 1 = 数据错误；2 = 用法错误
 
 1. **native 模式不支持**：`@`、`=`、无前缀、`n`、`N`、`P` 依赖宿主平台
    （尺寸、对齐、字节序），无法在 wasm / wasm-gc / js 上给出同一份字节 →
-   `Struct::new` 直接报错（`UnsupportedOrder` / `BadChar`）。格式串必须显式写
-   `<` 或 `>`（`!` 等价于 `>`）。
+   `Struct::new` 直接报错（`@` / `=` → `UnsupportedOrder`，其它非前缀首字符 →
+   `BadChar(0, ch)`）。格式串必须显式写 `<` 或 `>`（`!` 等价于 `>`），
+   且前缀必须是第 0 个字符（`" <2H"` 报错，与 CPython 一致）。
 2. **`Q` 用 `UInt(UInt64)`**：MoonBit 的 `Int64` 装不下 `2^64-1`，所以无符号
    整数格式解包得到 `Value::UInt`（有符号格式仍是 `Value::Int(Int64)`）。
 3. **报错带位置**：`BadChar(下标, 字符)`、`ExpectedItems(期望, 实际)` 等；
