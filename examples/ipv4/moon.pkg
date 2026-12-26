@@ -1,0 +1,5 @@
+import {
+  "WDJ131/struct/src" @lib,
+}
+
+pkgtype(kind: "executable")

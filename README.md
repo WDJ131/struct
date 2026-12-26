@@ -121,6 +121,26 @@ $ echo $?   # 1 = 数据错误；2 = 用法错误
 `--values` 的 token 按**格式字符**解释：整数是十进制或 `0x` 十六进制，`?` 是
 `true/false/1/0`，浮点接受 `inf`/`-inf`/`nan`，`c s p` 取 token 的 UTF-8 字节。
 
+### 实战配方与示例
+
+三条用真实二进制数据练手的配方 —— IPv4 首部（`<BBHHHBBH4s4s`）、PNG chunk 头
+（`>I4s` + data + `>I` CRC）、WAV RIFF 头（44 字节）—— 见
+[`docs/RECIPES.md`](docs/RECIPES.md)：每条都给出十六进制字节、格式串、MoonBit
+调用代码与解码结果。可运行的 IPv4 示例在 [`examples/ipv4/`](examples/ipv4/)：
+
+```text
+$ moon run examples/ipv4
+format         = <BBHHHBBH4s4s  (20 bytes)
+version        = 4
+ihl            = 5  (header = 20 bytes)
+...
+source         = 192.168.0.1  (Bytes(c0a80001))
+destination    = 192.168.0.12  (Bytes(c0a8000c))
+```
+
+`Value` 实现了 `Show`：`v.to_string()` 与 `"\{v}"` 输出 `Int(5)`、`UInt(7)`、
+`Bool(true)`、`Float(1.5)`、`Bytes(616263)`，与 CLI `unpack` 的每行一致。
+
 ## 与 Python 的差异
 
 完整清单在 [`docs/DIVERGENCES.md`](docs/DIVERGENCES.md)。最重要的三条：
@@ -157,8 +177,10 @@ src/
   struct_golden_test.mbt   281 行 CPython 黄金向量（生成物）
   struct_test.mbt          17 个手写测试（错误、边界、往返性质、不变量）
 cmd/struct/    CLI：calcsize / pack / unpack
+examples/ipv4/            可运行示例：解 IPv4 首部（配方 1）
 scripts/gen_golden.py     黄金向量生成器（CPython struct）
 docs/DIVERGENCES.md       与 Python 的差异清单
+docs/RECIPES.md           IPv4 / PNG / WAV 三条实战配方
 API.md / INVARIANTS.md / PLAN.md
 ```
 
