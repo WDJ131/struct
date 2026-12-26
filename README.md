@@ -41,8 +41,8 @@ Rust 的 `byteorder`。MoonBit 生态里已经有几类相邻的库，但**没�
 |---|---|
 | 格式串：`x c b B ? h H i I l L q Q e f d s p` | ✅ 与 CPython `struct` 的 `<` `>` `!` 模式同一张尺寸表 |
 | 重复计数 / 空白 / `0` 计数 / `0x` 填充 | ✅ 与 CPython 对拍 |
-| 显式字节序 `<` `>` `!` | ✅ 三后端结果逐字节一致 |
-| native 模式 `@` `=` 与无前缀 | ❌ **故意拒绝**（`UnsupportedOrder`）—— 依赖宿主平台，见「与 Python 的差异」 |
+| 显式字节序 `<` `>` `!` | ✅ 三后端结果逐字节一致；前缀必须是第 0 个字符（`" <2H"` 报错，同 CPython） |
+| native 模式 `@` `=` 与无前缀 | ❌ **故意拒绝**（`@` `=` → `UnsupportedOrder`；其它非前缀首字符 → `BadChar(0, ch)`）—— 依赖宿主平台，见「与 Python 的差异」 |
 | `n` `N` `P` | ❌ 只在 Python 的 native 模式存在 → 标准模式下与 Python 一样是坏字符 |
 | `calcsize` / `pack` / `unpack` | ✅ |
 | `pack_into` / `unpack_from` / `iter_unpack` | ✅ |
@@ -135,6 +135,8 @@ $ moon run cmd/struct -- pack --format "<2sI" --values "ab,66"
 616242000000
 $ moon run cmd/struct -- pack --format "@IHH" --values "1,2,3"     # 拒绝 native 模式
 error: format strings must start with '<' (little-endian), '>' or '!' (big-endian); ...
+$ moon run cmd/struct -- calcsize --format " <2H"                  # 前缀必须在第 0 个字符
+error: bad char ' ' in struct format at offset 0
 $ echo $?   # 1 = 数据错误；2 = 用法错误
 ```
 
@@ -155,14 +157,35 @@ $ echo $?   # 1 = 数据错误；2 = 用法错误
 `Struct::size()`。`--offset` 接受十进制或 `0x` 十六进制的有符号整数：非整数
 是用法错误（退出码 2），为负或越出缓冲区是数据错误（退出码 1）。
 
+### 实战配方与示例
+
+三条用真实二进制数据练手的配方 —— IPv4 首部（`<BBHHHBBH4s4s`）、PNG chunk 头
+（`>I4s` + data + `>I` CRC）、WAV RIFF 头（44 字节）—— 见
+[`docs/RECIPES.md`](docs/RECIPES.md)：每条都给出十六进制字节、格式串、MoonBit
+调用代码与解码结果。可运行的 IPv4 示例在 [`examples/ipv4/`](examples/ipv4/)：
+
+```text
+$ moon run examples/ipv4
+format         = <BBHHHBBH4s4s  (20 bytes)
+version        = 4
+ihl            = 5  (header = 20 bytes)
+...
+source         = 192.168.0.1  (Bytes(c0a80001))
+destination    = 192.168.0.12  (Bytes(c0a8000c))
+```
+
+`Value` 实现了 `Show`：`v.to_string()` 与 `"\{v}"` 输出 `Int(5)`、`UInt(7)`、
+`Bool(true)`、`Float(1.5)`、`Bytes(616263)`，与 CLI `unpack` 的每行一致。
+
 ## 与 Python 的差异
 
 完整清单在 [`docs/DIVERGENCES.md`](docs/DIVERGENCES.md)。最重要的三条：
 
 1. **native 模式不支持**：`@`、`=`、无前缀、`n`、`N`、`P` 依赖宿主平台
    （尺寸、对齐、字节序），无法在 wasm / wasm-gc / js 上给出同一份字节 →
-   `Struct::new` 直接报错（`UnsupportedOrder` / `BadChar`）。格式串必须显式写
-   `<` 或 `>`（`!` 等价于 `>`）。
+   `Struct::new` 直接报错（`@` / `=` → `UnsupportedOrder`，其它非前缀首字符 →
+   `BadChar(0, ch)`）。格式串必须显式写 `<` 或 `>`（`!` 等价于 `>`），
+   且前缀必须是第 0 个字符（`" <2H"` 报错，与 CPython 一致）。
 2. **`Q` 用 `UInt(UInt64)`**：MoonBit 的 `Int64` 装不下 `2^64-1`，所以无符号
    整数格式解包得到 `Value::UInt`（有符号格式仍是 `Value::Int(Int64)`）。
 3. **报错带位置**：`BadChar(下标, 字符)`、`ExpectedItems(期望, 实际)` 等；
@@ -189,10 +212,15 @@ src/
   value.mbt    Value 枚举与格式字符分类
   error.mbt    StructError（13 个变体）与 error_message
   struct_golden_test.mbt   281 行 CPython 黄金向量（生成物）
+  struct_fuzz_test.mbt     确定性随机差分 fuzz 向量（生成物）
   struct_test.mbt          17 个手写测试（错误、边界、往返性质、不变量）
 cmd/struct/    CLI：calcsize / pack / unpack（--offset）/ layout / iter
-scripts/gen_golden.py     黄金向量生成器（CPython struct）
+
+cmd/struct/    CLI：calcsize / pack / unpack
+examples/ipv4/            可运行示例：解 IPv4 首部（配方 1）scripts/gen_golden.py     黄金向量生成器（CPython struct）
+scripts/fuzz_vs_python.py 确定性随机差分 fuzz 生成器（CPython struct）
 docs/DIVERGENCES.md       与 Python 的差异清单
+docs/RECIPES.md           IPv4 / PNG / WAV 三条实战配方
 API.md / INVARIANTS.md / PLAN.md
 ```
 

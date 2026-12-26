@@ -29,11 +29,15 @@ fn usage() -> String {
   sb.write_string("  struct help | --help | -h\n")
   sb.write_string("\n")
   sb.write_string(
-    "  The format string must start with '<' (little-endian), '>' or '!' (big-endian).\n",
+    "  The format string must start with '<' (little-endian), '>' or '!' (big-endian),\n",
   )
   sb.write_string(
-    "  '@', '=' and a missing prefix are native-order modes and are rejected.\n",
+    "  as its very first character (no leading whitespace). '@' and '=' are\n",
   )
+  sb.write_string(
+    "  native-order modes and are rejected; an empty or whitespace-only format is\n",
+  )
+  sb.write_string("  allowed and has size 0.\n")
   sb.write_string("\n")
   sb.write_string("  --values tokens are read according to the format:\n")
   sb.write_string("    b h i l q   signed integer (decimal or 0x hex)\n")

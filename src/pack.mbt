@@ -8,8 +8,9 @@
 ///   抛 `FloatOverflow`（Python 抛 OverflowError）；
 /// - `?` 收 `Bool` / `Int` / `UInt` / `Float`，非零为 1；
 /// - `c` 只收 1 字节的 `Bytes`；`s` 收任意长度 `Bytes`（不够补零、超了截断，
-///   同 Python）；`p` 收任意长度 `Bytes`（首字节写长度，最长 255 /
-///   count - 1）；`x` 不消费实参，写 count 个零字节。
+///   同 Python）；`p` 收任意长度 `Bytes`（首字节写长度 `min(len, 255, count - 1)`，
+///   内容写 `min(len, count - 1)` 字节再补零 —— 只有长度字节封顶 255，
+///   内容不封顶 255）；`x` 不消费实参，写 count 个零字节。
 
 ///|
 /// 按大端/小端把 `v` 的低 `size` 字节追加到 `out`。
@@ -158,12 +159,19 @@ pub fn Struct::pack(
       match values[vi] {
         Bytes(b) =>
           if count > 0 {
-            let n = if b.length() > 255 { 255 } else { b.length() }
-            let n2 = if n > count - 1 { count - 1 } else { n }
-            out.push(n2.to_byte())
+            // 内容长度封顶在 count - 1，**不是** 255：与 CPython 一致，
+            // 只有首字节（长度字节）封顶 255，内容照写 min(len, count-1) 字节。
+            // 例：pack('<300p', b'A' * 300) 写出 0xFF + 299 个 'A'。
+            let content = if b.length() > count - 1 {
+              count - 1
+            } else {
+              b.length()
+            }
+            let len_byte = if content > 255 { 255 } else { content }
+            out.push(len_byte.to_byte())
             let mut k = 0
             while k < count - 1 {
-              if k < n2 {
+              if k < content {
                 out.push(b[k])
               } else {
                 out.push(b'\x00')

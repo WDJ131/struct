@@ -28,8 +28,10 @@ schema / 代码生成；位流 / bit field；任意精度整数；`struct.Struct
 
 1. **确定性 / 跨后端一致**：输出只依赖 `(fmt, values)` 与 `(fmt, bytes)`，
    不依赖宿主字节序、地址、时钟。wasm / wasm-gc / js 三后端结果逐字节一致。
-2. **显式字节序**：格式串必须以 `<`、`>` 或 `!` 之一开头（空串 / 纯空白除外）。
-   `@`、`=`、无前缀 → `UnsupportedOrder(那个字符)`。
+2. **显式字节序**：格式串必须以 `<`、`>` 或 `!` 之一**开头**（空串 / 纯空白除外）。
+   字节序前缀只认 `fmt[0]`（与 CPython 一致），前缀前不能有空白。
+   `@`、`=` → `UnsupportedOrder(那个字符)`；其它非前缀首字符（含前缀前的空白、
+   格式字符 / 数字）→ `BadChar(0, 那个字符)`。
 3. **拒绝静默修正**：整数越界、浮点溢出、缓冲区长度不符、偏移越界、参数个数
    不对、类型不对 —— 全部是 `StructError` 的具名变体，带下标 / 位置 / 数字。
 4. **fail fast**：`Struct::new` 之后不再解析格式串；后续错误只剩长度 / 值类。
@@ -40,12 +42,14 @@ schema / 代码生成；位流 / bit field；任意精度整数；`struct.Struct
 ## 2. 格式串
 
 ```
-<fmt>  ::= ws* order item*                （空串或纯空白：大小 0）
-order  ::= '<' | '>' | '!'
+<fmt>  ::= order item*                    （或空串 / 纯空白：大小 0）
+order  ::= '<' | '>' | '!'                （必须是 fmt 的第 0 个字符）
 item   ::= ws* count? code
 count  ::= [0-9]+
 ```
 
+- 字节序前缀必须是 `fmt[0]`；前缀前的空白不是可忽略的空白（`" <2H"` →
+  `BadChar(0, ' ')`，与 CPython 的 `bad char in struct format` 语义一致）。
 - 计数与 code 之间**不能有空白**（`<2 H` → `BadChar(2, ' ')`）。
 - 计数缺省 1；`0` 合法（`0H` 0 个值、`0s` 0 字节、`0x` 0 字节、`0p` 见 §4）。
 - 计数超过 `2147483647` → `CountTooLarge(计数起点下标)`。
@@ -122,5 +126,5 @@ count  ::= [0-9]+
 
 ## 8. 与 Python 的差异
 
-见 `docs/DIVERGENCES.md`（native 模式拒绝、`Q` 用 `UInt`、错误带位置、
+见 `docs/DIVERGENCES.md`（native 模式拒绝、前缀位置、`Q` 用 `UInt`、错误带位置、
 `iter_unpack` 一次性返回、`0p`、NaN payload、大计数上限等）。

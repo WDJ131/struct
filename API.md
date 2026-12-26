@@ -15,7 +15,15 @@ pub(all) enum Value {
   Float(Double)   // e f d
   Bytes(Bytes)    // c s p
 }
+
+pub impl Show for Value                     // Int(5) / UInt(7) / Bool(true) / Float(1.5) / Bytes(616263)
+pub fn Value::to_string(Self) -> String     // Show::to_string 提升为方法（pub extend）
 ```
+
+`Value` 实现了 `Show`：`v.to_string()`、字符串插值 `"\{v}"` 与 `inspect(v)`
+输出与 CLI `unpack` 每行一致的文本 —— `Int(5)`、`UInt(7)`、`Bool(true)`、
+`Float(1.5)`、`Bytes(616263)`（`Bytes` 用小写十六进制，空 `Bytes` 为 `Bytes()`）。
+负数照常带符号（`Int(-5)`），`UInt` 输出十进制完整 `UInt64` 值。
 
 `pack` 的实参放宽（与 Python 的鸭子类型对齐）：
 
@@ -27,7 +35,7 @@ pub(all) enum Value {
 | `e f d` | `Float`、`Int`、`UInt`、`Bool` | 转成 `Double` 再舍入 |
 | `c` | `Bytes`（长度必须恰好 1） | 否则 `BadBytesLength` |
 | `s` | `Bytes`（任意长度） | 不够补零，超了截断（同 Python） |
-| `p` | `Bytes`（任意长度） | 首字节写长度 `min(len, 255, count-1)`，其余补零 |
+| `p` | `Bytes`（任意长度） | 首字节写长度 `min(len, 255, count-1)`；内容写 `min(len, count-1)` 字节，其余补零 |
 
 `unpack` 的产物固定是上表第一列：有符号 → `Int`，无符号 → `UInt`，`?` → `Bool`，
 `e f d` → `Float`，`c s p` → `Bytes`。`x` 不产生值。
@@ -96,12 +104,20 @@ pub fn error_message(err : StructError) -> String
 ## 格式串语法
 
 ```
-<fmt>  ::= ws* order item*                （空串或纯空白合法：大小 0）
-order  ::= '<' | '>' | '!'                （必须显式给出；'<' 小端，'>' '!' 大端）
+<fmt>  ::= order item*                    （或空串 / 纯空白：大小 0）
+order  ::= '<' | '>' | '!'                （必须是 fmt 的第 0 个字符；'<' 小端，'>' '!' 大端）
 item   ::= ws* count? code
 count  ::= [0-9]+                         （十进制，缺省 1；不能与 code 之间夹空白）
 ws     ::= ' ' | '\t' | '\n' | '\r' | '\v' | '\f'
 ```
+
+字节序前缀只认 `fmt[0]`（与 CPython 一致）：前缀前不能有空白。
+
+- `@`、`=` → `UnsupportedOrder(那个字符)`（native 模式不支持）；
+- 其它非前缀首字符 —— 前缀前的空白（`" <2H"`、`" <"`、`" 2H"`）以及无前缀的
+  格式字符 / 数字（`"I"`、`"2H"`）—— → `BadChar(0, 那个字符)`，对应 CPython 的
+  `bad char in struct format`（位置 0 是本库定义的）；
+- 空串或纯空白合法：大小 0、无项（`calcsize("   ") == 0`）。
 
 | code | 字节数（标准模式） | 计数含义 | 打包实参 | 解包结果 |
 |---|---|---|---|---|
@@ -122,18 +138,19 @@ ws     ::= ' ' | '\t' | '\n' | '\r' | '\v' | '\f'
 | `f` | 4 | 重复个数 | binary32，roundTiesToEven | `Float`（精确加宽） |
 | `d` | 8 | 重复个数 | binary64（位模式直通） | `Float` |
 | `s` | count | **字节长度**（不是重复数） | `Bytes`，截断/补零到 count | 1 个 count 字节 `Bytes` |
-| `p` | count | **总字节长度**（含长度字节） | `Bytes`，长度字节 `min(len, count-1)` | 1 个 `min(长度字节, count-1)` 字节 `Bytes` |
+| `p` | count | **总字节长度**（含长度字节） | `Bytes`；长度字节 `min(len, 255, count-1)`，内容 `min(len, count-1)` 字节 | 1 个 `min(长度字节, count-1)` 字节 `Bytes` |
 
 不在这张表里的字符 → `BadChar(pos, ch)`（`n` `N` `P` 也在内：它们只在 Python
-的 native 模式存在）。
+的 native 模式存在）。第 0 个位置不是 `<` `>` `!` 时同样报 `BadChar(0, ch)`
+（`@` `=` 除外，见上）。
 
 ## 错误
 
 ```moonbit
 #derive(Eq, Debug)
 pub(all) suberror StructError {
-  BadChar(Int, Char)               // 不认识的格式字符（下标, 字符）
-  UnsupportedOrder(Char)           // 需要 native 模式的前缀 / 无前缀（那个字符）
+  BadChar(Int, Char)               // 不认识的格式字符，或第 0 位不是合法前缀（下标, 字符）
+  UnsupportedOrder(Char)           // 显式 native 模式前缀 '@' / '='（那个字符）
   CountWithoutFormat(Int)          // 有计数没格式字符（计数起点下标）
   CountTooLarge(Int)               // 计数超出 Int32（下标）
   SizeOverflow(Int)                // 单项或总和超出 Int32（格式字符下标）
