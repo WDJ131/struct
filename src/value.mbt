@@ -23,6 +23,35 @@ pub(all) enum Value {
 }
 
 ///|
+/// `Bytes` → 小写十六进制串（`Show` 里 `Bytes(616263)` 用）。
+fn value_hex(b : Bytes) -> String {
+  let sb = StringBuilder()
+  for i = 0; i < b.length(); i = i + 1 {
+    sb.write_string(b[i].to_hex())
+  }
+  sb.to_string()
+}
+
+///|
+/// 文本形式与 CLI `unpack` 每行的输出一致：
+/// `Int(5)`、`UInt(7)`、`Bool(true)`、`Float(1.5)`、`Bytes(616263)`。
+/// `Bytes` 以小写十六进制显示；空 `Bytes` 显示为 `Bytes()`。
+pub impl Show for Value with fn to_string(self) -> String {
+  match self {
+    Int(x) => "Int(\{x})"
+    UInt(u) => "UInt(\{u})"
+    Bool(b) => "Bool(\{b})"
+    Float(d) => "Float(\{d})"
+    Bytes(b) => "Bytes(\{value_hex(b)})"
+  }
+}
+
+///|
+/// 把 `Show::to_string` 提升为 `Value` 的普通方法，允许直接写 `v.to_string()`
+///（字符串插值 `\{v}` 与 `inspect(v)` 走 `Show`，不需要这一行）。
+pub extend Value with Show::{to_string}
+
+///|
 /// 这是不是一个有符号整数格式字符。
 fn is_signed_code(code : Char) -> Bool {
   code == 'b' || code == 'h' || code == 'i' || code == 'l' || code == 'q'

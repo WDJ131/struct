@@ -68,6 +68,8 @@ pub(all) enum Value {
   Float(Double)
   Bytes(Bytes)
 }
+pub fn Value::to_string(Self) -> String
+pub impl Show for Value
 
 // Type aliases
 
